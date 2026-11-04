@@ -105,3 +105,35 @@ Instead of handling errors in every controller, all errors are passed to a centr
 | `POST`      | `/rezervari`     | Book seats (validates user, projection, and availability) |
 | `PUT/PATCH` | `/rezervari/:id` | Modify reservation seats                                  |
 | `DELETE`    | `/rezervari/:id` | Cancel reservation                                        |
+
+---
+
+## 🔐 Authentication & roles (JWT) — Lab 3
+
+- **Accounts** live in `Utilizator` with a `rol`: `"user"` (default) or `"admin"`. Passwords are stored as bcrypt hashes and never returned.
+- **No public registration.** The first admin is seeded at startup from `ADMIN_EMAIL` / `ADMIN_PASSWORD` (`atlas-credentials.env`). Admins create every other account with `POST /api/utilizatori`, choosing the `rol`.
+- **Password policy:** min 12 characters, no spaces, with upper-case, lower-case, digit and symbol (on create and update).
+- `POST /api/auth/login` `{email, parola}` → `200 {token, user}`. Wrong credentials → `401` (same message for unknown email), missing fields → `400`.
+- Send `Authorization: Bearer <token>` (lifetime `JWT_EXPIRES_IN`, default `1h`).
+
+| Operation                                   | Public | user | admin |
+| :------------------------------------------ | :----: | :--: | :---: |
+| any `GET` (incl. `/proiectii`)              |   ✅   |  ✅  |  ✅   |
+| `POST /rezervari`                           |   ❌ 401 |  ✅ (always for self) |  ✅ (any user) |
+| `DELETE /rezervari/:id`                     |   ❌ 401 |  ✅ own only (else 403) |  ✅ any |
+| every other `POST/PUT/PATCH/DELETE` (filme, sali, proiectii, utilizatori, `PUT/PATCH /rezervari`) | ❌ 401 | ❌ 403 | ✅ |
+
+**Create user / admin** — `POST /api/utilizatori` (admin token required):
+```json
+{
+  "nume": "Ion Popescu",
+  "email": "ion.popescu@example.com",
+  "parola": "Str0ng!Passw0rd-1",
+  "rol": "user"
+}
+```
+`rol` is `"user"` or `"admin"` (optional, defaults to `"user"`). Anything else → `400`.
+
+**Validation (400):** required fields, integer/range checks (film duration/year, hall rows/seats), `HH:MM` time, non-negative price, e-mail format, role, password policy, seat format — on create and update.
+
+**Errors:** all use `{status, error, message, timestamp}` via the global handler (`middleware/errorHandler.js`); 500s are generic, details only in server logs.

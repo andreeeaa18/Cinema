@@ -1,5 +1,7 @@
 import mongoose from "mongoose";
 
+export const ROLES = ["user", "admin"];
+
 const utilizatorSchema = new mongoose.Schema(
   {
     nume: { type: String, required: true, trim: true },
@@ -9,9 +11,15 @@ const utilizatorSchema = new mongoose.Schema(
       unique: true,
       lowercase: true,
       trim: true,
+      match: [/^[^\s@]+@[^\s@]+\.[^\s@]+$/, "Email invalid"],
     },
-    parola: { type: String, required: true },
-    puncteBonus: { type: Number, default: 0 },
+    parola: { type: String, required: true, select: false },
+    rol: {
+      type: String,
+      enum: { values: ROLES, message: "Rolul trebuie sa fie 'user' sau 'admin'" },
+      default: "user",
+    },
+    puncteBonus: { type: Number, default: 0, min: 0 },
   },
   { timestamps: true },
 );

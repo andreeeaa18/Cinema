@@ -26,3 +26,15 @@ export class InvalidDataException extends AppError {
     super(message, 400);
   }
 }
+
+export class UnauthorizedException extends AppError {
+  constructor(message = "Autentificare necesara") {
+    super(message, 401);
+  }
+}
+
+export class ForbiddenException extends AppError {
+  constructor(message = "Nu aveti permisiunea de a accesa aceasta resursa") {
+    super(message, 403);
+  }
+}

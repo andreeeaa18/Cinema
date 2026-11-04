@@ -5,6 +5,7 @@ import {
   ResourceNotFoundException,
   DuplicateResourceException,
   InvalidDataException,
+  ForbiddenException,
 } from "../utils/exceptions.js";
 
 const rezervareService = {
@@ -192,11 +193,16 @@ const rezervareService = {
     }).populate("proiectie utilizator");
   },
 
-  async deleteRezervare(id) {
-    const reservation = await Rezervare.findByIdAndDelete(id);
+  async deleteRezervare(id, actor) {
+    const reservation = await Rezervare.findById(id);
     if (!reservation) {
       throw new ResourceNotFoundException("Rezervarea");
     }
+   
+    if (actor.role !== "admin" && reservation.utilizator.toString() !== actor.id) {
+      throw new ForbiddenException("Puteti anula doar rezervarile proprii");
+    }
+    await reservation.deleteOne();
     return reservation;
   },
 };

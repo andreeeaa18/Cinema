@@ -1,4 +1,7 @@
 import Utilizator from "../models/Utilizator.js";
+import { hashPassword } from "./authService.js";
+import { assertStrongPassword } from "../utils/password.js";
+
 import { ResourceNotFoundException, DuplicateResourceException } from "../utils/exceptions.js";
 
 const utilizatorService = {
@@ -6,8 +9,10 @@ const utilizatorService = {
     return Utilizator.find().select("-parola");
   },
 
-  getUtilizatorById(id) {
-    return Utilizator.findById(id).select("-parola");
+  async getUtilizatorById(id) {
+    const user = await Utilizator.findById(id).select("-parola");
+    if (!user) throw new ResourceNotFoundException("Utilizatorul");
+    return user;
   },
 
   findByEmail(email) {
@@ -20,7 +25,10 @@ const utilizatorService = {
       if (existing) {
         throw new DuplicateResourceException(`Emailul ${data.email} este deja utilizat`);
       }
-      return await Utilizator.create(data);
+      assertStrongPassword(data.parola);
+      const created = await Utilizator.create({ ...data, parola: await hashPassword(data.parola) });
+      const { parola, ...safe } = created.toObject();
+      return safe;
     } catch (err) {
       if (err.code === 11000) {
         throw new DuplicateResourceException(`Emailul ${data.email} este deja utilizat`);
@@ -30,19 +38,28 @@ const utilizatorService = {
   },
 
   async updateUtilizator(id, data) {
-    const utilizator = await Utilizator.findByIdAndUpdate(id, data, {
+    const updates = { ...data };
+
+   
+    if (updates.parola !== undefined) {
+      assertStrongPassword(updates.parola);
+      updates.parola = await hashPassword(updates.parola);
+    }
+
+    const utilizator = await Utilizator.findByIdAndUpdate(id, updates, {
       new: true,
       runValidators: true,
     }).select("-parola");
-    
+
     if (!utilizator) {
       throw new ResourceNotFoundException("Utilizatorul");
     }
     return utilizator;
   },
 
-  deleteUtilizator(id) {
-    return Utilizator.findByIdAndDelete(id);
+  async deleteUtilizator(id) {
+    const user = await Utilizator.findByIdAndDelete(id);
+    if (!user) throw new ResourceNotFoundException("Utilizatorul");
   },
 };
 

@@ -1,13 +1,14 @@
 import express from "express";
+import { authenticate, requireAdmin } from "../middleware/auth.js";
 import rezervareController from "../controllers/rezervareController.js";
 
 const router = express.Router();
 
 router.get("/", rezervareController.list);
 router.get("/:id", rezervareController.getOne);
-router.post("/", rezervareController.create);
-router.put("/:id", rezervareController.update);
-router.patch("/:id", rezervareController.update);
-router.delete("/:id", rezervareController.remove);
+router.post("/", authenticate, rezervareController.create);
+router.put("/:id", requireAdmin, rezervareController.update);
+router.patch("/:id", requireAdmin, rezervareController.update);
+router.delete("/:id", authenticate, rezervareController.remove);
 
 export default router;

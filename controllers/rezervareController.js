@@ -32,7 +32,9 @@ const rezervareController = {
 
   async create(req, res, next) {
     try {
-      res.status(201).json(await rezervareService.createRezervare(req.body));
+      res.status(201).json(await rezervareService.createRezervare(
+          req.user.role === "admin" ? req.body : { ...req.body, utilizator: req.user.id },
+        ));
     } catch (err) {
       next(err);
     }
@@ -52,7 +54,7 @@ const rezervareController = {
 
   async remove(req, res, next) {
     try {
-      await rezervareService.deleteRezervare(req.params.id);
+      await rezervareService.deleteRezervare(req.params.id, req.user);
       res.status(204).end();
     } catch (err) {
       next(err);
