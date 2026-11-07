@@ -4,8 +4,8 @@ import rezervareController from "../controllers/rezervareController.js";
 
 const router = express.Router();
 
-router.get("/", rezervareController.list);
-router.get("/:id", rezervareController.getOne);
+router.get("/", authenticate, rezervareController.list);
+router.get("/:id", authenticate, rezervareController.getOne);
 router.post("/", authenticate, rezervareController.create);
 router.put("/:id", requireAdmin, rezervareController.update);
 router.patch("/:id", requireAdmin, rezervareController.update);

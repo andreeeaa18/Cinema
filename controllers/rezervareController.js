@@ -1,3 +1,4 @@
+import { ForbiddenException } from "../utils/exceptions.js";
 import rezervareService from "../services/rezervareService.js";
 
 const rezervareController = {
@@ -6,7 +7,9 @@ const rezervareController = {
       const { user, proiectie } = req.query;
       let result;
 
-      if (user) {
+      if (req.user.role !== "admin") {
+        result = await rezervareService.listByUtilizator(req.user.id);
+      } else if (user) {
         result = await rezervareService.listByUtilizator(user);
       } else if (proiectie) {
         result = await rezervareService.listByProiectie(proiectie);
@@ -24,6 +27,12 @@ const rezervareController = {
       const reservation = await rezervareService.getRezervareById(
         req.params.id,
       );
+      if (
+        req.user.role !== "admin" &&
+        reservation.utilizator?._id?.toString() !== req.user.id
+      ) {
+        throw new ForbiddenException("Puteti vedea doar rezervarile proprii");
+      }
       res.json(reservation);
     } catch (err) {
       next(err);

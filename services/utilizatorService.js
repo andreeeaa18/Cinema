@@ -1,4 +1,5 @@
 import Utilizator from "../models/Utilizator.js";
+import RefreshToken from "../models/RefreshToken.js";
 import { hashPassword } from "./authService.js";
 import { assertStrongPassword } from "../utils/password.js";
 
@@ -54,12 +55,17 @@ const utilizatorService = {
     if (!utilizator) {
       throw new ResourceNotFoundException("Utilizatorul");
     }
+
+    if (updates.parola !== undefined || updates.rol !== undefined) {
+      await RefreshToken.deleteMany({ utilizator: id });
+    }
     return utilizator;
   },
 
   async deleteUtilizator(id) {
     const user = await Utilizator.findByIdAndDelete(id);
     if (!user) throw new ResourceNotFoundException("Utilizatorul");
+    await RefreshToken.deleteMany({ utilizator: id });
   },
 };
 

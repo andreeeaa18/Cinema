@@ -1,3 +1,4 @@
+import { ForbiddenException } from "../utils/exceptions.js";
 import utilizatorService from "../services/utilizatorService.js";
 
 const utilizatorController = {
@@ -11,6 +12,9 @@ const utilizatorController = {
 
   async getOne(req, res, next) {
     try {
+      if (req.user.role !== "admin" && req.params.id !== req.user.id) {
+        throw new ForbiddenException("Puteti vedea doar propriul profil");
+      }
       const user = await utilizatorService.getUtilizatorById(req.params.id);
       res.json(user);
     } catch (err) {

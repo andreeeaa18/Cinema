@@ -1,4 +1,5 @@
 import jwt from "jsonwebtoken";
+import authService from "../services/authService.js";
 import {
   UnauthorizedException,
   ForbiddenException,
@@ -10,13 +11,17 @@ function toAuthError(err) {
   return new UnauthorizedException("Token invalid");
 }
 
-export function authenticate(req, res, next) {
+export async function authenticate(req, res, next) {
   const header = req.headers.authorization;
   if (!header || !header.startsWith("Bearer ")) {
     return next(new UnauthorizedException("Token lipsa sau format invalid"));
   }
   try {
     const payload = jwt.verify(header.slice(7).trim(), process.env.JWT_SECRET);
+    if (await authService.isAccessTokenRevoked(payload.jti)) {
+      return next(new UnauthorizedException("Token revocat"));
+    }
+    req.auth = payload;
     req.user = { id: payload.sub, email: payload.email, role: payload.role };
     next();
   } catch (err) {

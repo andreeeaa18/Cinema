@@ -108,22 +108,126 @@ Instead of handling errors in every controller, all errors are passed to a centr
 
 ---
 
-## 🔐 Authentication & roles (JWT) — Lab 3
+## 🔐 Authentication & Authorization (JWT)
 
-- **Accounts** live in `Utilizator` with a `rol`: `"user"` (default) or `"admin"`. Passwords are stored as bcrypt hashes and never returned.
-- **No public registration.** The first admin is seeded at startup from `ADMIN_EMAIL` / `ADMIN_PASSWORD` (`atlas-credentials.env`). Admins create every other account with `POST /api/utilizatori`, choosing the `rol`.
-- **Password policy:** min 12 characters, no spaces, with upper-case, lower-case, digit and symbol (on create and update).
-- `POST /api/auth/login` `{email, parola}` → `200 {token, user}`. Wrong credentials → `401` (same message for unknown email), missing fields → `400`.
-- Send `Authorization: Bearer <token>` (lifetime `JWT_EXPIRES_IN`, default `1h`).
+**Authentication** answers *who are you?* (login → JWT). **Authorization** answers *what may you do?* (role checks per route).
 
-| Operation                                   | Public | user | admin |
-| :------------------------------------------ | :----: | :--: | :---: |
-| any `GET` (incl. `/proiectii`)              |   ✅   |  ✅  |  ✅   |
-| `POST /rezervari`                           |   ❌ 401 |  ✅ (always for self) |  ✅ (any user) |
-| `DELETE /rezervari/:id`                     |   ❌ 401 |  ✅ own only (else 403) |  ✅ any |
-| every other `POST/PUT/PATCH/DELETE` (filme, sali, proiectii, utilizatori, `PUT/PATCH /rezervari`) | ❌ 401 | ❌ 403 | ✅ |
+### 1. Accounts and roles
 
-**Create user / admin** — `POST /api/utilizatori` (admin token required):
+- Accounts live in the `Utilizator` model (`models/Utilizator.js`) with a `rol`: `"user"` (default) or `"admin"`.
+- The `parola` field is stored as a **bcrypt hash** (10 salt rounds, `hashPassword()` in `services/authService.js`) and has `select: false`, so Mongoose queries never return it unless explicitly requested with `.select("+parola")` (only login does that). The hash is still visible directly in the database (Atlas / Compass, collection `utilizatoris`), but the original password cannot be recovered from it.
+- **No public registration.** The first admin is seeded at startup (`authService.seedAdmin()`, called from `server.js`) from `ADMIN_EMAIL` / `ADMIN_PASSWORD` in `atlas-credentials.env`. It is only created if no user with that email exists. Admins create every other account with `POST /api/utilizatori`.
+- **Password policy** (`utils/password.js`, enforced on create and update, and for the seeded admin): minimum 12 characters, no whitespace, at least one upper-case letter, lower-case letter, digit and symbol.
+
+### 2. Configuration (`atlas-credentials.env`)
+
+| Variable | Purpose |
+| :-- | :-- |
+| `JWT_SECRET` | Secret used to sign and verify tokens. **Required**: `server.js` exits at startup if it is missing. |
+| `JWT_EXPIRES_IN` | Access-token lifetime (e.g. `15m`, `1h`). Defaults to `15m`. |
+| `JWT_REFRESH_EXPIRES_DAYS` | Refresh-token lifetime in days. Defaults to `7`. |
+| `LOGIN_RATE_MAX` | Failed attempts allowed per IP per window on `/auth/login` and `/auth/refresh`. Defaults to `5`. |
+| `LOGIN_RATE_WINDOW_MIN` | Rate-limit window in minutes. Defaults to `15`. |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Credentials of the seeded admin account. |
+
+The file is loaded by `config/env.js` and is listed in `.gitignore`. It contains secrets and must never be committed.
+
+### 3. Login and how the JWT is created
+
+`POST /api/auth/login` with body `{ "email": "...", "parola": "..." }` (`routes/authRoutes.js` → `authService.login`):
+
+1. Check that `email` and `parola` are non-empty strings, otherwise `400`.
+2. Look up the user by email (trimmed, lower-cased) and load the hash with `.select("+parola")`.
+3. Compare the password with the hash using `bcrypt.compare`.
+4. If the user does not exist **or** the password is wrong, throw `401 "Email sau parola incorecta"`. The message is identical in both cases, so the endpoint does not reveal which emails are registered.
+5. Otherwise sign the token:
+
+```js
+jwt.sign(
+  { sub: user._id.toString(), email: user.email, role: user.rol },
+  process.env.JWT_SECRET,
+  { expiresIn: process.env.JWT_EXPIRES_IN || "15m", jwtid: crypto.randomUUID() },
+);
+```
+
+Token payload (claims):
+
+| Claim | Meaning |
+| :-- | :-- |
+| `sub` | The user's MongoDB `_id` |
+| `email` | The user's email |
+| `role` | `"user"` or `"admin"` (copied from `rol`) |
+| `jti` | Unique token id, used to revoke the token on logout |
+| `iat` / `exp` | Issued-at and expiry, added automatically |
+
+Response: `200 { "token": "<jwt>", "refreshToken": "<opaque string>", "user": { _id, nume, email, rol } }`. The JWT is signed (HS256 by default), **not encrypted**: anyone holding it can read the payload, so never put secrets in it. Nobody can alter it without knowing `JWT_SECRET`.
+
+### 3b. Refresh tokens, logout and revocation
+
+The access token is short-lived (15 min by default). To stay logged in without sending the password again, the client uses the **refresh token** returned by login.
+
+- The refresh token is a random 96-character string (not a JWT). Only its **SHA-256 hash** is stored in the `refreshtokens` collection, with an expiry date; MongoDB deletes expired ones automatically (TTL index).
+- `POST /api/auth/refresh` with `{ "refreshToken": "..." }` returns a new `token` **and a new `refreshToken`** (same shape as login). The old refresh token is deleted atomically, so each one works **only once** (rotation). An unknown, used or expired refresh token returns `401`. The user is reloaded from the database, so the new access token carries the current role, and deleted users cannot refresh.
+- `POST /api/auth/logout` (requires `Authorization: Bearer <token>`), optional body `{ "refreshToken": "..." }` or `{ "all": true }`:
+  - the access token's `jti` is written to the `revokedtokens` blacklist until its natural expiry, so it is rejected immediately (`401 "Token revocat"`);
+  - the refresh token issued together with that access token is deleted automatically (each refresh token remembers its access token's `jti`), so a body is not required; a `refreshToken` sent in the body is deleted too. With `all: true`, every refresh token of the user is deleted, which logs out all devices;
+  - responds `204`.
+- Changing a user's password or role, or deleting the user, deletes all of that user's refresh tokens.
+
+### 3c. Brute-force protection (rate limiting)
+
+`middleware/rateLimiter.js` (package `express-rate-limit`) is applied to `POST /auth/login` and `POST /auth/refresh`. Only **failed** requests count: after `LOGIN_RATE_MAX` (default 5) failures from the same IP within `LOGIN_RATE_WINDOW_MIN` (default 15) minutes, further requests return `429 "Prea multe incercari de autentificare..."` with `RateLimit` headers. Successful logins are not counted. The counter is held in server memory, so it resets on restart and is per server instance.
+
+### 4. How requests are authenticated (`middleware/auth.js`)
+
+The client sends the token on every protected request:
+
+```
+Authorization: Bearer <token>
+```
+
+**`authenticate`**
+1. Rejects with `401 "Token lipsa sau format invalid"` if the header is missing or does not start with `Bearer `.
+2. Verifies signature and expiry with `jwt.verify(token, JWT_SECRET)`.
+3. Checks the token's `jti` against the revoked-tokens blacklist (`401 "Token revocat"`).
+4. On success sets `req.user = { id: payload.sub, email, role }` and calls `next()`.
+5. On failure responds `401 "Token expirat"` (expired) or `401 "Token invalid"` (bad signature or malformed).
+
+**`requireAdmin`**: runs `authenticate` first, then returns `403 "Doar administratorul poate efectua aceasta operatie"` if `req.user.role !== "admin"`.
+
+Status codes: **401** = not logged in / bad or expired token; **403** = logged in but not allowed.
+
+Because the role is stored inside the token, a role change in the database only takes effect after the user logs in again (or the token expires).
+
+### 5. Authorization rules
+
+| Operation | Public | user | admin |
+| :-- | :--: | :--: | :--: |
+| `POST /auth/login`, `POST /auth/refresh` | ✅ (rate limited) | ✅ | ✅ |
+| `POST /auth/logout` | ❌ 401 | ✅ | ✅ |
+| `GET` on `/filme`, `/sali`, `/proiectii` | ✅ | ✅ | ✅ |
+| `GET /utilizatori` | ❌ 401 | ❌ 403 | ✅ |
+| `GET /utilizatori/:id` | ❌ 401 | ✅ own profile only (else 403) | ✅ any |
+| `GET /rezervari` | ❌ 401 | ✅ own reservations only | ✅ all (supports `?user=` and `?proiectie=`) |
+| `GET /rezervari/:id` | ❌ 401 | ✅ own only (else 403) | ✅ any |
+| `POST /rezervari` | ❌ 401 | ✅ always created for themselves | ✅ for any user |
+| `DELETE /rezervari/:id` | ❌ 401 | ✅ own only (else 403) | ✅ any |
+| `PUT/PATCH /rezervari/:id` | ❌ 401 | ❌ 403 | ✅ |
+| `POST/PUT/PATCH/DELETE` on filme, sali, proiectii, utilizatori | ❌ 401 | ❌ 403 | ✅ |
+
+Two layers are involved:
+
+- **Route level** (`routes/*.js`): `authenticate` or `requireAdmin` decides who may reach the controller.
+- **Resource level** (ownership), which a role check cannot express:
+  - `rezervareController.list` forces non-admins to their own `req.user.id`, ignoring any `?user=` they send.
+  - `rezervareController.getOne` returns `403 "Puteti vedea doar rezervarile proprii"` for someone else's reservation.
+  - `rezervareController.create` overrides `utilizator` with `req.user.id` for non-admins, so a user cannot book on behalf of someone else.
+  - `rezervareService.deleteRezervare` returns `403 "Puteti anula doar rezervarile proprii"` unless the actor owns the reservation or is an admin.
+
+### 6. Creating users (admin only)
+
+`POST /api/utilizatori` with an admin token:
+
 ```json
 {
   "nume": "Ion Popescu",
@@ -132,8 +236,22 @@ Instead of handling errors in every controller, all errors are passed to a centr
   "rol": "user"
 }
 ```
-`rol` is `"user"` or `"admin"` (optional, defaults to `"user"`). Anything else → `400`.
 
-**Validation (400):** required fields, integer/range checks (film duration/year, hall rows/seats), `HH:MM` time, non-negative price, e-mail format, role, password policy, seat format — on create and update.
+`rol` is `"user"` or `"admin"` (optional, defaults to `"user"`); anything else returns `400`. The password is validated against the policy, hashed, and never returned in responses.
 
-**Errors:** all use `{status, error, message, timestamp}` via the global handler (`middleware/errorHandler.js`); 500s are generic, details only in server logs.
+### 7. Testing flow in Postman
+
+1. `POST /api/auth/login` with the user's credentials and copy `token` from the response.
+2. On other requests, set Authorization → Bearer Token and paste it (or store it in a Postman variable).
+3. Restart the server after code changes (`npm start` does not auto-reload).
+4. Expected checks: no token → `401`; user token on an admin route → `403`; admin token → success.
+
+### 8. Known limitations
+
+- An already-issued access token stays valid until it expires or is revoked via logout. Changing a user's role or deleting the user does not revoke their current access token (at most `JWT_EXPIRES_IN`, 15 min by default), but they cannot refresh it.
+- The rate-limit counter is in memory (resets on restart; not shared between several server instances). Behind a reverse proxy, configure `app.set("trust proxy", ...)` so the real client IP is used.
+- Login and refresh share the same failed-attempt counter per IP.
+
+### 9. Errors
+
+All errors use the same format `{status, error, message, timestamp}` via the global handler (`middleware/errorHandler.js`). 500 responses are generic; details only appear in server logs.

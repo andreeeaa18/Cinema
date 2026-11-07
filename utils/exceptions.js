@@ -38,3 +38,9 @@ export class ForbiddenException extends AppError {
     super(message, 403);
   }
 }
+
+export class TooManyRequestsException extends AppError {
+  constructor(message = "Prea multe incercari. Incercati din nou mai tarziu") {
+    super(message, 429);
+  }
+}

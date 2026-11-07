@@ -24,9 +24,6 @@ const rezervareSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
-// Hard guarantee against double-booking:
-// a unique multikey index indexes each array element separately, so the same
-// (proiectie + seat) pair can only appear once across all reservations.
 rezervareSchema.index({ proiectie: 1, locuri: 1 }, { unique: true });
 
 export default mongoose.model("Rezervare", rezervareSchema);
