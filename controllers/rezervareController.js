@@ -49,6 +49,24 @@ const rezervareController = {
     }
   },
 
+  async calculeazaPret(req, res, next) {
+    try {
+      const body = req.body ?? {};
+      const utilizator = req.user.role === "admin" && body.utilizator ? body.utilizator : req.user.id;
+      res.json(await rezervareService.calculeazaPretRezervare({ ...body, utilizator }));
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async checkIn(req, res, next) {
+    try {
+      res.json(await rezervareService.checkIn(req.params.id));
+    } catch (err) {
+      next(err);
+    }
+  },
+
   async update(req, res, next) {
     try {
       const reservation = await rezervareService.updateRezervare(

@@ -27,7 +27,8 @@ const utilizatorService = {
         throw new DuplicateResourceException(`Emailul ${data.email} este deja utilizat`);
       }
       assertStrongPassword(data.parola);
-      const created = await Utilizator.create({ ...data, parola: await hashPassword(data.parola) });
+      const { puncteBonus, ...rest } = data;
+      const created = await Utilizator.create({ ...rest, parola: await hashPassword(data.parola) });
       const { parola, ...safe } = created.toObject();
       return safe;
     } catch (err) {
@@ -39,7 +40,7 @@ const utilizatorService = {
   },
 
   async updateUtilizator(id, data) {
-    const updates = { ...data };
+    const { puncteBonus, ...updates } = data ?? {};
 
    
     if (updates.parola !== undefined) {
@@ -48,7 +49,7 @@ const utilizatorService = {
     }
 
     const utilizator = await Utilizator.findByIdAndUpdate(id, updates, {
-      new: true,
+      returnDocument: "after",
       runValidators: true,
     }).select("-parola");
 

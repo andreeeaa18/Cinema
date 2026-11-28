@@ -2,6 +2,7 @@ import "./config/env.js";
 import connectDB from "./config/db.js";
 import app from "./app.js";
 import authService from "./services/authService.js";
+import { startReinnoireAbonamente } from "./jobs/reinnoireAbonamente.js";
 
 if (!process.env.JWT_SECRET) {
   console.error("JWT_SECRET is not set");
@@ -13,6 +14,7 @@ const PORT = process.env.PORT || 3000;
 async function start() {
   await connectDB();
   await authService.seedAdmin();
+  startReinnoireAbonamente();
   app.listen(PORT, () => console.log(`Server listening on http://localhost:${PORT}`));
 }
 

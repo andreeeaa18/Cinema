@@ -20,6 +20,11 @@ const rezervareSchema = new mongoose.Schema(
         message: "Trebuie specificat cel putin un loc",
       },
     },
+    pretTotal: { type: Number, default: 0, min: 0 },
+    bileteGratuiteFolosite: { type: Number, default: 0, min: 0 },
+    checkIn: { type: Boolean, default: false },
+    dataCheckIn: { type: Date },
+    puncteAcordate: { type: Number, default: 0, min: 0 },
   },
   { timestamps: true },
 );

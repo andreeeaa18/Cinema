@@ -6,8 +6,10 @@ const salaService = {
     return Sala.find();
   },
 
-  getSalaById(id) {
-    return Sala.findById(id);
+  async getSalaById(id) {
+    const sala = await Sala.findById(id);
+    if (!sala) throw new ResourceNotFoundException("Sala");
+    return sala;
   },
 
   async createSala(data) {
@@ -19,15 +21,16 @@ const salaService = {
   },
 
   async updateSala(id, data) {
-    const sala = await Sala.findByIdAndUpdate(id, data, { new: true, runValidators: true });
+    const sala = await Sala.findByIdAndUpdate(id, data, { returnDocument: "after", runValidators: true });
     if (!sala) {
       throw new ResourceNotFoundException("Sala");
     }
     return sala;
   },
 
-  deleteSala(id) {
-    return Sala.findByIdAndDelete(id);
+  async deleteSala(id) {
+    const sala = await Sala.findByIdAndDelete(id);
+    if (!sala) throw new ResourceNotFoundException("Sala");
   },
 };
 

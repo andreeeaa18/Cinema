@@ -3,18 +3,7 @@ import proiectieService from "../services/proiectieService.js";
 const proiectieController = {
   async list(req, res, next) {
     try {
-      const { film, sala } = req.query;
-      let result;
-      
-      if (film) {
-        result = await proiectieService.listByFilm(film);
-      } else if (sala) {
-        result = await proiectieService.listBySala(sala);
-      } else {
-        result = await proiectieService.listProiectii();
-      }
-      
-      res.json(result);
+      res.json(await proiectieService.listProiectii(req.query));
     } catch (err) {
       next(err);
     }

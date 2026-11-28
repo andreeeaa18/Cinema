@@ -255,3 +255,43 @@ Two layers are involved:
 ### 9. Errors
 
 All errors use the same format `{status, error, message, timestamp}` via the global handler (`middleware/errorHandler.js`). 500 responses are generic; details only appear in server logs.
+
+---
+
+## Lab 4 – Abonamente, cautare/filtrare/paginare, pret dinamic, check-in
+
+### Entitate noua: `Abonament` (One-to-One cu `Utilizator`)
+`models/Abonament.js` – campuri: `utilizator` (FK unic → `Utilizator`), `tip` (`Standard` | `VIP` | `Unlimited`), `bileteGratuiteRamase`, `dataReinnoire`, `activ`.
+
+| Tip | Bilete gratuite / luna | Reducere | Puncte / bilet la check-in |
+| --- | --- | --- | --- |
+| Standard | 2 | 10% | 10 |
+| VIP | 5 | 20% | 20 |
+| Unlimited | 30 | 30% | 30 |
+| (fara abonament) | 0 | 0% | 5 |
+
+| Method | Endpoint | Acces |
+| --- | --- | --- |
+| `GET` | `/abonamente?tip=&activ=` | admin |
+| `GET` | `/abonamente/:id` | admin |
+| `GET` | `/abonamente/utilizator/:userId` | user (propriul) / admin |
+| `POST` | `/abonamente` | admin – `{ "utilizator", "tip" }`, 404 daca utilizatorul nu exista, 409 daca are deja abonament |
+| `PUT/PATCH` | `/abonamente/:id` | admin – `{ "tip", "activ" }` |
+| `DELETE` | `/abonamente/:id` | admin |
+| `POST` | `/abonamente/reinnoire` | admin – ruleaza manual reinnoirea lunara |
+
+### Cautare, filtrare, sortare, paginare – `GET /filme`
+`search` (titlu), `gen`, `anMin`, `anMax`, `durataMax`, `sortBy` (`titlu` | `anulLansarii` | `durataMin` | `gen`), `direction` (`asc` | `desc`), `page` (implicit 0), `size` (implicit 10, max 100).
+Raspuns: `{ content, page, size, totalElements, totalPages }`.
+
+### Cautare, filtrare, sortare, paginare – `GET /proiectii`
+`search` (titlul filmului), `data` (o zi, `YYYY-MM-DD`), `dataMin` / `dataMax` (interval de zile), `film`, `sala`, `pretMax`, `sortBy` (`data` | `ora` | `pret`, implicit `data`), `direction` (implicit `asc`), `page` (implicit 0), `size` (implicit 10).
+Raspuns: `{ content, page, size, totalElements, totalPages }`.
+
+### Functionalitate 1 – Pret dinamic si cota lunara
+- `POST /rezervari/calculeaza-pret` `{ "proiectie", "locuri" }` – arata pretul fara sa creeze rezervarea.
+- `POST /rezervari` foloseste acelasi calcul: consuma intai biletele gratuite, apoi aplica reducerea tipului. Salveaza `pretTotal` si `bileteGratuiteFolosite`. La stergerea unei rezervari fara check-in, biletele gratuite sunt returnate.
+
+### Functionalitate 2 – Puncte la check-in si reinnoire automata
+- `POST /rezervari/:id/check-in` (admin) adauga puncte in `Utilizator.puncteBonus` (409 la al doilea check-in). Punctele nu mai pot fi setate manual prin `/utilizatori`.
+- `jobs/reinnoireAbonamente.js` ruleaza la pornire si apoi o data pe ora: abonamentele active cu `dataReinnoire` depasita primesc din nou cota lunara si data se muta cu o luna.

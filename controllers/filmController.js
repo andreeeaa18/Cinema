@@ -3,7 +3,7 @@ import filmService from "../services/filmService.js";
 const filmController = {
   async list(req, res, next) {
     try {
-      res.json(await filmService.listFilms());
+      res.json(await filmService.listFilms(req.query));
     } catch (err) {
       next(err);
     }

@@ -5,6 +5,7 @@ import salaRoutes from "./salaRoutes.js";
 import utilizatorRoutes from "./utilizatorRoutes.js";
 import proiectieRoutes from "./proiectieRoutes.js";
 import rezervareRoutes from "./rezervareRoutes.js";
+import abonamentRoutes from "./abonamentRoutes.js";
 
 const router = express.Router();
 
@@ -14,5 +15,6 @@ router.use("/sali", salaRoutes);
 router.use("/utilizatori", utilizatorRoutes);
 router.use("/proiectii", proiectieRoutes);
 router.use("/rezervari", rezervareRoutes);
+router.use("/abonamente", abonamentRoutes);
 
 export default router;
